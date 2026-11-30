@@ -2687,7 +2687,11 @@ function loadDailyCard(){
     })
     .catch(function(){
       if (!window.PUZZLES || !PUZZLES.length) return;
-      var p = PUZZLES[Math.floor(Math.random() * PUZZLES.length)];
+      // deterministic fallback: same puzzle all day, so the card never
+      // shows a different "daily" puzzle on each load
+      var now = new Date();
+      var day = Math.floor(now.getTime() / 86400000);
+      var p = PUZZLES[day % PUZZLES.length];
       var c2 = new Chess(p.fen);
       $('dailyPuzzleSide').textContent = (c2.turn() === 'w' ? 'White' : 'Black') + ' to move';
       $('dailyPuzzleRating').textContent = 'Rating ' + p.rating;
