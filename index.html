@@ -95,9 +95,10 @@ h1,h2,h3{font-weight:800; letter-spacing:-.02em;}
 .sq.light{background:var(--sq-light);}
 .sq.dark{background:var(--sq-dark);}
 .sq .pc{
-  font-size:calc(100% * 0.72); line-height:1; z-index:2; pointer-events:none;
+  font-size:calc(100% * 0.72); font-size:11.5cqw; line-height:1; z-index:2; pointer-events:none;
   font-family:'Segoe UI Symbol','Noto Sans Symbols 2',sans-serif;
 }
+.board{container-type:inline-size;}
 .sq .pc.w{color:#f8f8f8; text-shadow:0 0 2px #000,0 1px 2px rgba(0,0,0,.7),-1px 0 1px rgba(0,0,0,.5),1px 0 1px rgba(0,0,0,.5);}
 .sq .pc.b{color:#111; text-shadow:0 0 2px #fff,0 1px 1px rgba(255,255,255,.55),-1px 0 1px rgba(255,255,255,.4),1px 0 1px rgba(255,255,255,.4);}
 .sq .coord{
@@ -436,7 +437,7 @@ body.light .avatar.b{border-color:rgba(0,0,0,.2);}
         <div class="more-row">
           <button class="more-card black" id="dailyPuzzleCard">
             <span class="eyebrow">DAILY PUZZLE</span>
-            <span><h3>White to move</h3><p>Rating 800</p></span>
+            <span><h3>White to move</h3><p id="dailyPuzzleRating">Rating —</p></span>
             <span class="arrow">&#8594;</span>
           </button>
           <button class="more-card brown" id="rushCard">
@@ -600,6 +601,7 @@ function showToast(msg){
   clearTimeout(showToast._t);
   showToast._t = setTimeout(function(){ t.classList.remove('show'); }, 2600);
 }
+function hideToast(){ var t = $('toast'); t.classList.remove('show'); clearTimeout(showToast._t); }
 function showErr(el, msg){ el.textContent = msg; el.classList.remove('hidden'); }
 function hideErr(el){ el.classList.add('hidden'); el.textContent = ''; }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
@@ -759,20 +761,31 @@ function createEngine(){
     function tryNext(){
       if (idx >= SF_URLS.length){ if (!settled){ settled = true; reject(new Error('engine failed to load')); } return; }
       var url = SF_URLS[idx++];
-      var w;
-      try { w = new Worker(url); } catch (e) { tryNext(); return; }
-      var to = setTimeout(function(){ try { w.terminate(); } catch (e) {} tryNext(); }, 8000);
-      var gotUci = false;
-      w.onmessage = function(ev){
-        var line = typeof ev.data === 'string' ? ev.data : '';
-        if (line.indexOf('uciok') !== -1 && !gotUci){
-          gotUci = true; clearTimeout(to);
-          if (!settled){ settled = true; resolve(w); }
-          else { try { w.terminate(); } catch (e) {} }
-        }
-      };
-      w.onerror = function(){ clearTimeout(to); try { w.terminate(); } catch (e) {} if (!gotUci) tryNext(); };
-      try { w.postMessage('uci'); } catch (e) { clearTimeout(to); tryNext(); }
+      // Classic workers must be same-origin, so a cross-origin engine script
+      // cannot be passed to new Worker() directly (it throws in every browser).
+      // Fetch the script instead — both CDNs send Access-Control-Allow-Origin: *
+      // — and run it from a Blob URL. This stockfish.js build is single-file
+      // (WASM embedded as base64), so no separate .wasm fetch is needed.
+      fetch(url).then(function(res){
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.text();
+      }).then(function(code){
+        var w;
+        try { w = new Worker(URL.createObjectURL(new Blob([code], {type:'application/javascript'}))); }
+        catch (e) { tryNext(); return; }
+        var to = setTimeout(function(){ try { w.terminate(); } catch (e) {} tryNext(); }, 12000);
+        var gotUci = false;
+        w.onmessage = function(ev){
+          var line = typeof ev.data === 'string' ? ev.data : '';
+          if (line.indexOf('uciok') !== -1 && !gotUci){
+            gotUci = true; clearTimeout(to);
+            if (!settled){ settled = true; resolve(w); }
+            else { try { w.terminate(); } catch (e) {} }
+          }
+        };
+        w.onerror = function(){ clearTimeout(to); try { w.terminate(); } catch (e) {} if (!gotUci) tryNext(); };
+        try { w.postMessage('uci'); } catch (e) { clearTimeout(to); tryNext(); }
+      }).catch(function(){ tryNext(); });
     }
     tryNext();
   });
@@ -1037,11 +1050,13 @@ function openingName(){
   return h.Opening || h.Event || 'Casual game';
 }
 function showReview(){
+  hideToast();
   $('homeView').classList.add('hidden');
   $('reviewView').classList.remove('hidden');
   window.scrollTo(0, 0);
 }
 function showHome(){
+  hideToast();
   $('reviewView').classList.add('hidden');
   $('homeView').classList.remove('hidden');
   window.scrollTo(0, 0);
@@ -1308,6 +1323,7 @@ $('ctlExplore').addEventListener('click', function(){
   if (exploreMode) showToast('Explore mode: green arrow shows the engine best move');
 });
 $('ctlReview').addEventListener('click', function(){
+  if (engineFailed){ showToast('Engine unavailable — browsing only'); return; }
   if (!game.classes){ showToast('Analysis still running'); return; }
   for (var i = 0; i < game.classes.length; i++){
     var c = game.classes[i];
@@ -1529,6 +1545,7 @@ function loadDailyPuzzle(){
       puzzle = {chess: c, solution: sol, step: 0, rating: data.puzzle.rating || '—', selected: null, selectable: null, lastMove: null, checkSq: null, movesMade: 0};
       $('puzzleTitle').textContent = (c.turn() === 'w' ? 'White' : 'Black') + ' to move';
       $('puzzleRating').textContent = puzzle.rating;
+      $('dailyPuzzleRating').textContent = 'Rating ' + puzzle.rating;
       $('puzzleMoves').textContent = '0';
       $('puzzleStatus').textContent = 'Find the best move.';
       $('puzzleStatus').className = 'puzzle-status';
