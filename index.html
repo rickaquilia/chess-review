@@ -587,9 +587,9 @@ body.light .avatar.b{border-color:rgba(0,0,0,.2);}
           <div class="panel bot-detail" id="botDetail"></div>
           <div class="play-opts">
             <div class="opt-group"><div class="opt-label">I PLAY AS</div><div class="opt-row" id="colorRow">
-              <button class="opt-btn active" data-color="white">White</button>
+              <button class="opt-btn active" data-color="w">White</button>
               <button class="opt-btn" data-color="random">Random</button>
-              <button class="opt-btn" data-color="black">Black</button>
+              <button class="opt-btn" data-color="b">Black</button>
             </div></div>
             <div class="opt-group"><div class="opt-label">TIME</div><div class="opt-row" id="timeRow">
               <button class="opt-btn active" data-time="untimed">Untimed</button>
@@ -2217,7 +2217,7 @@ var BOTS = [
   {name:'Valentina', rating:2400, skill:18, depth:14, color:'#f97316', desc:'Master-level. Every move has a point, and every mistake gets punished.'},
   {name:'Orion', rating:3000, skill:20, depth:16, color:'#1f2937', desc:'Full-strength Stockfish. The strongest opponent here. Good luck.'}
 ];
-var playSel = {bot:BOTS[2], color:'white', time:'untimed', coach:{hints:true, takeback:true, bestmove:true, threats:true}};
+var playSel = {bot:BOTS[2], color:'w', time:'untimed', coach:{hints:true, takeback:true, bestmove:true, threats:true}};
 var play = null; // {chess, bot, playerColor, time, inc, clocks, selected, selectable, lastMove, checkSq, over, result, botThinking, clockTimer, hintArrow, threatArrow}
 var playBotLines = {
   start:["Hello! I'll try to keep my pieces safe today.", "Good luck — let's have a good game.", "Hi! I hope you're ready for a fight."],
@@ -2330,6 +2330,7 @@ function drawPlayArrows(){
 function playRenderMoves(){
   var h = play.chess.history();
   var html = '';
+  if (!h.length) html = '<div class="pz-meta">No moves yet — make the first move.</div>';
   for (var i = 0; i < h.length; i += 2){
     var num = i / 2 + 1;
     html += '<div class="mn">' + num + '.</div>';
@@ -2469,6 +2470,8 @@ function playRunCoachHints(){
 }
 function startBotGame(){
   var color = playSel.color;
+  if (color === 'white') color = 'w';
+  if (color === 'black') color = 'b';
   if (color === 'random') color = Math.random() < 0.5 ? 'w' : 'b';
   var tc = playParseTime(playSel.time);
   play = {
@@ -2669,7 +2672,31 @@ function renderRecent(){
   });
 }
 renderRecent();
+/* ---- homepage Daily Puzzle card: fill in the real daily puzzle on load,
+   with a local puzzle as fallback so the rating never stays blank ---- */
+function loadDailyCard(){
+  fetch('https://lichess.org/api/puzzle/daily')
+    .then(function(r){ if (!r.ok) throw new Error('daily unavailable'); return r.json(); })
+    .then(function(data){
+      var c = new Chess();
+      if (!c.load_pgn(data.game.pgn)) throw new Error('bad pgn');
+      var rating = data.puzzle.rating;
+      $('dailyPuzzleSide').textContent = (c.turn() === 'w' ? 'White' : 'Black') + ' to move';
+      $('dailyPuzzleRating').textContent = 'Rating ' + rating;
+      renderMiniBoard(c.fen());
+    })
+    .catch(function(){
+      if (!window.PUZZLES || !PUZZLES.length) return;
+      var p = PUZZLES[Math.floor(Math.random() * PUZZLES.length)];
+      var c2 = new Chess(p.fen);
+      $('dailyPuzzleSide').textContent = (c2.turn() === 'w' ? 'White' : 'Black') + ' to move';
+      $('dailyPuzzleRating').textContent = 'Rating ' + p.rating;
+      renderMiniBoard(p.fen);
+    });
+}
+
 renderMiniBoard(new Chess().fen());
+loadDailyCard();
 
 /* ================= sidebar nav ================= */
 document.querySelectorAll('.nav-item').forEach(function(btn){
